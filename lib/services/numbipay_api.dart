@@ -11,7 +11,7 @@ class NumbiPayApi {
     'User-Agent': 'NumbiPayHub-Flutter/1.0',
   };
 
-  Future> getHealth() async {
+  Future getHealth() async {
     final res = await http.get(
       Uri.parse('$baseUrl/api/health'),
       headers: _headers,
@@ -51,7 +51,7 @@ class NumbiPayApi {
     return [];
   }
 
-  Future> claimReward({
+  Future claimReward({
     required String userId,
     required String token,
     required num amount,
