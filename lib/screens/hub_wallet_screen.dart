@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../services/numbipay_api.dart';
 
+const gold = Color(0xFFD4AF37);
+const dark = Color(0xFF14213D);
+
 class HubWalletScreen extends StatefulWidget {
   final String userId;
   const HubWalletScreen({super.key, this.userId = 'demo_user'});
@@ -11,117 +14,135 @@ class HubWalletScreen extends StatefulWidget {
 
 class _HubWalletScreenState extends State<HubWalletScreen> {
   final _api = NumbiPayApi();
-
   bool _loading = true;
   bool _claiming = false;
   String? _error;
-  List<dynamic> _wallets = [];
-  List<dynamic> _transactions = [];
+  List _wallets = [];
+  List _history = [];
 
   @override
   void initState() {
     super.initState();
-    _loadAll();
+    _load();
   }
 
-  Future<void> _loadAll() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _load() async {
     try {
-      final results = await Future.wait([
-        _api.getWallets(widget.userId),
-        _api.getTransactions(widget.userId),
-      ]);
+      final w = await _api.getWallets(widget.userId);
+      final h = await _api.getTransactions(widget.userId);
+      if (!mounted) return;
       setState(() {
-        _wallets = results[0];
-        _transactions = results[1];
+        _wallets = w;
+        _history = h;
+        _error = null;
+        _loading = false;
       });
     } catch (e) {
-      setState(() => _error = e.toString());
-    } finally {
-      setState(() => _loading = false);
+      if (!mounted) return;
+      setState(() {
+        _error = 'Connexion impossible. Réessayez.';
+        _loading = false;
+      });
     }
   }
 
-  Future<void> _claimDemoReward() async {
+  Future<void> _claim() async {
     setState(() => _claiming = true);
+    String message = '+10 tNUMBI ajoutés';
     try {
-      final res = await _api.claimReward(
-        userId: widget.userId,
-        token: 'tNUMBI',
-        amount: 10,
-      );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Crédité : ${res['tx_id'] ?? 'OK'}')),
-      );
-      await _loadAll();
+      await _api.claimReward(userId: widget.userId, token: 'tNUMBI', amount: 10);
+      await _load();
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erreur : $e')),
-      );
-    } finally {
-      if (mounted) setState(() => _claiming = false);
+      message = 'Échec, réessayez.';
     }
+    if (!mounted) return;
+    setState(() => _claiming = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
+
+  num _n(dynamic v) => v is num ? v : 0;
+
+  Widget _walletCard(dynamic w) {
+    final total = _n(w['reward_balance']) + _n(w['exchange_balance']);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [dark, Color(0xFF2B4570)]),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${w['token']}', style: const TextStyle(color: gold, fontSize: 16)),
+          const SizedBox(height: 6),
+          Text('$total',
+              style: const TextStyle(
+                  color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          Text(
+              'Récompenses : ${w['reward_balance']}   •   Échange : ${w['exchange_balance']}',
+              style: const TextStyle(color: Colors.white70)),
+        ],
+      ),
+    );
+  }
+
+  Widget _title(String text) => Padding(
+        padding: const EdgeInsets.only(top: 14, bottom: 10),
+        child: Text(text,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      );
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFFF5F6FA),
       appBar: AppBar(
-        title: const Text('NumbiPay Hub (Testnet)'),
-        actions: [
-          IconButton(onPressed: _loadAll, icon: const Icon(Icons.refresh)),
-        ],
+        backgroundColor: dark,
+        foregroundColor: Colors.white,
+        title: const Text('NumbiPay Hub'),
+        actions: [IconButton(onPressed: _load, icon: const Icon(Icons.refresh))],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(child: Text(_error!))
-              : RefreshIndicator(
-                  onRefresh: _loadAll,
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      const Text(
-                        'Soldes',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 8),
-                      if (_wallets.isEmpty)
-                        const Text('Aucun portefeuille trouvé.')
-                      else
-                        ..._wallets.map((w) => Card(
-                              child: ListTile(
-                                title: Text('${w['token']}'),
-                                subtitle: Text('Échange : ${w['exchange_balance']}'),
-                                trailing: Text('Récompenses : ${w['reward_balance']}'),
-                              ),
-                            )),
-                      const SizedBox(height: 16),
-                      ElevatedButton(
-                        onPressed: _claiming ? null : _claimDemoReward,
-                        child: Text(_claiming ? 'Envoi...' : 'Tester +10 tNUMBI'),
-                      ),
-                      const SizedBox(height: 24),
-                      const Text(
-                        'Historique',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 8),
-                      if (_transactions.isEmpty)
-                        const Text('Aucune transaction pour le moment.')
-                      else
-                        ..._transactions.map((tx) => ListTile(
-                              title: Text('${tx['tx_id'] ?? tx['id'] ?? 'Transaction'}'),
-                              subtitle: Text('${tx['token'] ?? ''} • ${tx['amount'] ?? ''}'),
-                            )),
-                    ],
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (_error != null)
+                    Text(_error!, style: const TextStyle(color: Colors.red)),
+                  _title('Mes soldes'),
+                  for (final w in _wallets) _walletCard(w),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                        backgroundColor: gold,
+                        foregroundColor: dark,
+                        padding: const EdgeInsets.all(16)),
+                    onPressed: _claiming ? null : _claim,
+                    icon: const Icon(Icons.card_giftcard),
+                    label: Text(_claiming ? 'Envoi...' : 'Recevoir 10 tNUMBI'),
                   ),
-                ),
+                  _title('Historique'),
+                  if (_history.isEmpty) const Text('Aucune transaction.'),
+                  for (final tx in _history)
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.south_west, color: Colors.green),
+                        title: Text('Récompense ${tx['token']}'),
+                        subtitle: Text('${tx['created_at'] ?? ''}'),
+                        trailing: Text('+${tx['amount']}',
+                            style: const TextStyle(fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                  const SizedBox(height: 20),
+                  const Text('Version de démonstration : soldes sans valeur réelle.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.grey, fontSize: 12)),
+                ],
+              ),
+            ),
     );
   }
 }
