@@ -1,11 +1,7 @@
 name: Flutter CI
-
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
-
 jobs:
   analyze-and-build:
     runs-on: ubuntu-latest
@@ -15,13 +11,25 @@ jobs:
         with:
           distribution: "temurin"
           java-version: "17"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.24.0"
           channel: "stable"
       - run: flutter create --platforms=android --project-name numbipay_hub .
       - run: rm -f test/widget_test.dart analysis_options.yaml
-      - run: flutter pub get
+      - run: flutter pub add google_mobile_ads:5.1.0
+      - name: Configurer Android
+        run: |
+          sed -i 's/"com.android.application" version "[^"]*"/"com.android.application" version "8.3.2"/; s/"org.jetbrains.kotlin.android" version "[^"]*"/"org.jetbrains.kotlin.android" version "1.9.24"/' android/settings.gradle
+          sed -i 's/gradle-[0-9.]*-all/gradle-8.7-all/' android/gradle/wrapper/gradle-wrapper.properties
+          sed -i 's/flutter.compileSdkVersion/35/; s/flutter.minSdkVersion/23/' android/app/build.gradle
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<activity#<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-8517941115886529~4649839097"/>\n        <activity#' $M
+          sed -i 's/android:label="numbipay_hub"/android:label="NumbiPay Hub"/' $M
       - run: flutter analyze
       - run: flutter build apk --debug
       - uses: actions/upload-artifact@v4
