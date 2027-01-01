@@ -156,8 +156,8 @@ class _HubState extends State<HubWalletScreen> {
       ['SDA', 'Sidra Chain', '0', none],
       ['VERI', 'VeriChat', '0', none],
       ['PI', 'Pi Network', '0', pi == null ? '...' : '\$$pi'],
-      ['ITEL', 'Interlink Network', '0', none],
-      ['ITELG', 'Interlink Network', '0', none],
+      ['ITL', 'Interlink Network', '0', none],
+      ['ITLG', 'Interlink Network', '0', none],
     ];
     return [
       Text(t('Valeur totale', 'Total value')),
