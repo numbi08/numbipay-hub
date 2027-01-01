@@ -32,11 +32,13 @@ jobs:
           sed -i 's/gradle-[0-9.]*-all/gradle-8.7-all/' android/gradle/wrapper/gradle-wrapper.properties
           sed -i 's/flutter.compileSdkVersion/35/; s/flutter.minSdkVersion/23/' android/app/build.gradle
           M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' $M
           sed -i 's#<activity#<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-8517941115886529~4649839097"/>\n        <activity#' $M
           sed -i 's/android:label="numbipay_hub"/android:label="NumbiPay Hub"/' $M
       - run: flutter analyze
-      - run: flutter build apk --debug
-      - run: gh release upload apk build/app/outputs/flutter-apk/app-debug.apk --clobber || gh release create apk build/app/outputs/flutter-apk/app-debug.apk --latest --title NumbiPay
+      - run: flutter build apk --release --target-platform android-arm,android-arm64
+      - run: cp build/app/outputs/flutter-apk/app-release.apk app-debug.apk
+      - run: gh release upload apk app-debug.apk --clobber
         env:
           GH_TOKEN: ${{ github.token }}
       - run: keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep SHA1 || true
