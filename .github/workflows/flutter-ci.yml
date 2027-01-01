@@ -3,6 +3,16 @@ on:
   push:
     branches: [main]
 jobs:
+  name: Flutter CI
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
   analyze-and-build:
     runs-on: ubuntu-latest
     steps:
@@ -36,3 +46,7 @@ jobs:
         with:
           name: numbipay-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
+      - name: Upload APK to Release
+        run: gh release upload apk build/app/outputs/flutter-apk/app-debug.apk --clobber || gh release create apk build/app/outputs/flutter-apk/app-debug.apk --latest --title NumbiPay
+        env:
+          GH_TOKEN: ${{ github.token }}
