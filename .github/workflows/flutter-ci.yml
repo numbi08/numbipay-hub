@@ -24,6 +24,7 @@ jobs:
       - run: flutter create --platforms=android --org com.numbipay --project-name numbipay_hub .
       - run: rm -f test/widget_test.dart analysis_options.yaml
       - run: flutter pub add google_mobile_ads:5.1.0
+      - run: flutter pub add google_sign_in url_launcher http shared_preferences
       - name: Configurer Android
         run: |
           sed -i 's/"com.android.application" version "[^"]*"/"com.android.application" version "8.3.2"/; s/"org.jetbrains.kotlin.android" version "[^"]*"/"org.jetbrains.kotlin.android" version "1.9.24"/' android/settings.gradle
@@ -41,8 +42,4 @@ jobs:
       - run: gh release upload apk build/app/outputs/flutter-apk/app-debug.apk --clobber || gh release create apk build/app/outputs/flutter-apk/app-debug.apk --latest --title NumbiPay
         env:
           GH_TOKEN: ${{ github.token }}
-      
-              
-
-
-      
+      - run: keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep SHA1
