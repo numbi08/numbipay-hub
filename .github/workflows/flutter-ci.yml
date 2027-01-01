@@ -41,4 +41,8 @@ jobs:
       - run: gh release upload apk build/app/outputs/flutter-apk/app-debug.apk --clobber || gh release create apk build/app/outputs/flutter-apk/app-debug.apk --latest --title NumbiPay
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep SHA1
+      
+              
+
+
+      
