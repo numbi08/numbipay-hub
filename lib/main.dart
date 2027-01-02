@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'services/numbipay_api.dart';
@@ -12,10 +13,6 @@ const apk = 'https://github.com/numbi08/numbipay-hub/releases/latest/download/ap
 
 void main() => runApp(const MaterialApp(
     title: 'NumbiPay Hub', debugShowCheckedModeBanner: false, home: Gate()));
-
-void support() => launchUrl(
-    Uri.parse('https://wa.me/243992964774?text=Support%20NumbiPay%20Hub'),
-    mode: LaunchMode.externalApplication);
 
 class Gate extends StatefulWidget {
   const Gate({super.key});
@@ -34,11 +31,6 @@ class _GateState extends State<Gate> {
 
   void refresh() => setState(() {});
 
-  Widget button(String tag, IconData icon, String label, VoidCallback tap, double bottom) => Positioned(
-      right: 12,
-      bottom: bottom,
-      child: FloatingActionButton.extended(heroTag: tag, icon: Icon(icon), label: Text(label), onPressed: tap));
-
   @override
   Widget build(BuildContext context) {
     final p = prefs;
@@ -47,9 +39,15 @@ class _GateState extends State<Gate> {
     if (token == null) return Login(p, refresh);
     return Stack(children: [
       HubWalletScreen(token: token),
-      button('s', Icons.support_agent, 'Support', support, 175),
-      button('p', Icons.group_add, 'Parrainage', () => Navigator.push(context,
-          MaterialPageRoute(builder: (_) => Referral(p, refresh))), 110),
+      Positioned(
+        top: MediaQuery.of(context).padding.top + 8,
+        right: 60,
+        child: FloatingActionButton.small(
+          child: const Icon(Icons.person),
+          onPressed: () => Navigator.push(
+              context, MaterialPageRoute(builder: (_) => Account(p, refresh))),
+        ),
+      ),
     ]);
   }
 }
@@ -128,30 +126,58 @@ class _LoginState extends State<Login> {
           TextButton(
               onPressed: () => setState(() => register = !register),
               child: Text(register ? 'J’ai déjà un compte' : 'Créer un compte')),
-          const TextButton(onPressed: support, child: Text('Support / Aide')),
         ]),
       );
 }
 
-class Referral extends StatelessWidget {
+class Account extends StatefulWidget {
   final SharedPreferences prefs;
   final VoidCallback done;
-  const Referral(this.prefs, this.done, {super.key});
+  const Account(this.prefs, this.done, {super.key});
+  @override
+  State<Account> createState() => _AccountState();
+}
+
+class _AccountState extends State<Account> {
+  late final code = widget.prefs.getString('code') ?? '';
+  late final name = TextEditingController(text: widget.prefs.getString('name') ?? '');
 
   Future count() async {
     final r = await http.get(Uri.parse('${NumbiPayApi.baseUrl}/api/referrals'),
-        headers: {'x-token': prefs.getString('token') ?? ''});
+        headers: {'x-token': widget.prefs.getString('token') ?? ''});
     return jsonDecode(r.body);
+  }
+
+  Future<void> photo() async {
+    final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 400, imageQuality: 70);
+    if (x == null) return;
+    await widget.prefs.setString('photo_$code', base64Encode(await x.readAsBytes()));
+    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    final code = prefs.getString('code') ?? '';
+    final saved = widget.prefs.getString('photo_$code');
     return Scaffold(
-      appBar: AppBar(title: const Text('Parrainage'), backgroundColor: yellow),
+      appBar: AppBar(title: const Text('Mon compte'), backgroundColor: yellow),
       body: ListView(padding: const EdgeInsets.all(20), children: [
-        Text(prefs.getString('name') ?? '', style: const TextStyle(fontSize: 22)),
-        SelectableText('Mon code : $code', style: const TextStyle(fontSize: 28)),
+        Center(
+          child: GestureDetector(
+            onTap: photo,
+            child: CircleAvatar(
+              radius: 55,
+              backgroundImage: saved == null ? null : MemoryImage(base64Decode(saved)),
+              child: saved == null ? const Icon(Icons.add_a_photo, size: 40) : null,
+            ),
+          ),
+        ),
+        TextField(
+          controller: name,
+          decoration: const InputDecoration(labelText: 'Mon nom'),
+          onChanged: (v) => widget.prefs.setString('name', v),
+        ),
+        const SizedBox(height: 20),
+        SelectableText('Mon code : $code', style: const TextStyle(fontSize: 26)),
         FutureBuilder(
           future: count(),
           builder: (_, s) => Text(s.data?['total'] == null
@@ -165,11 +191,18 @@ class Referral extends StatelessWidget {
           onPressed: () => Clipboard.setData(ClipboardData(
               text: 'Installe NumbiPay Hub : $apk\nMon code de parrainage : $code')),
         ),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.support_agent),
+          label: const Text('Support (WhatsApp)'),
+          onPressed: () => launchUrl(
+              Uri.parse('https://wa.me/243992964774?text=Support%20NumbiPay%20Hub'),
+              mode: LaunchMode.externalApplication),
+        ),
         TextButton(
           onPressed: () async {
-            await prefs.clear();
+            await widget.prefs.remove('token');
             if (context.mounted) Navigator.pop(context);
-            done();
+            widget.done();
           },
           child: const Text('Se déconnecter'),
         ),
