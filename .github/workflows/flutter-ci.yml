@@ -19,6 +19,26 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: debug-keystore-v2
+      - name: Fixer la cle de signature
+        env:
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+        run: |
+          if [ ${#KEY_PASS} -lt 24 ]; then echo "Secret KEY_PASS absent ou trop court"; exit 1; fi
+          K=$HOME/.android/debug.keystore
+          E=signing/keystore.enc
+          if [ -f $E ]; then
+            mkdir -p $HOME/.android
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:KEY_PASS -in $E -out $K
+          else
+            if [ ! -f $K ]; then echo "Cle actuelle introuvable, arret"; exit 1; fi
+            mkdir -p signing
+            openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:KEY_PASS -in $K -out $E
+            git config user.name github-actions
+            git config user.email github-actions@users.noreply.github.com
+            git add $E
+            git commit -m "Sauvegarde chiffree de la cle de signature"
+            git push
+          fi
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.24.0"
