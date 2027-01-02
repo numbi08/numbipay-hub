@@ -13,6 +13,11 @@ import 'screens/extra.dart';
 
 const apk = 'https://github.com/numbi08/numbipay-hub/releases/latest/download/app-debug.apk';
 
+Widget privacy() => TextButton(
+    onPressed: () => launchUrl(Uri.parse('${NumbiPayApi.baseUrl}/confidentialite'),
+        mode: LaunchMode.externalApplication),
+    child: const Text('Confidentialité et cookies'));
+
 void main() => runApp(const MaterialApp(
     title: 'NumbiPay Hub', debugShowCheckedModeBanner: false, home: Gate()));
 
@@ -171,6 +176,7 @@ class _LoginState extends State<Login> {
               onPressed: busy ? null : google,
               icon: const Icon(Icons.login),
               label: const Text('Continuer avec Google')),
+          privacy(),
           TextButton(
               onPressed: () => setState(() => register = !register),
               child: Text(register ? 'J’ai déjà un compte' : 'Créer un compte')),
@@ -267,6 +273,7 @@ class _AccountState extends State<Account> {
               Uri.parse('https://wa.me/243992964774?text=Support%20NumbiPay%20Hub'),
               mode: LaunchMode.externalApplication),
         ),
+        privacy(),
         TextButton(
           onPressed: () async {
             await widget.prefs.remove('token');
