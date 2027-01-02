@@ -2,12 +2,14 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'services/numbipay_api.dart';
 import 'screens/auth_screen.dart' show countries;
 import 'screens/hub_wallet_screen.dart';
+import 'screens/extra.dart';
 
 const apk = 'https://github.com/numbi08/numbipay-hub/releases/latest/download/app-debug.apk';
 
@@ -22,11 +24,15 @@ class Gate extends StatefulWidget {
 
 class _GateState extends State<Gate> {
   SharedPreferences? prefs;
+  bool unlocked = false;
 
   @override
   void initState() {
     super.initState();
-    SharedPreferences.getInstance().then((p) => setState(() => prefs = p));
+    SharedPreferences.getInstance().then((p) => setState(() {
+          prefs = p;
+          unlocked = p.getString('pin') == null;
+        }));
   }
 
   void refresh() => setState(() {});
@@ -37,6 +43,15 @@ class _GateState extends State<Gate> {
     if (p == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     final token = p.getString('token');
     if (token == null) return Login(p, refresh);
+    if (!unlocked && p.getString('pin') != null) {
+      return PinLock(p, () => setState(() => unlocked = true), () async {
+        for (final k in ['token', 'pin', 'pin_fails']) {
+          await p.remove(k);
+        }
+        unlocked = true;
+        refresh();
+      });
+    }
     return Stack(children: [
       HubWalletScreen(token: token),
       Positioned(
@@ -95,6 +110,35 @@ class _LoginState extends State<Login> {
     if (mounted) setState(() => busy = false);
   }
 
+  Future<void> google() async {
+    setState(() => busy = true);
+    try {
+      final g = GoogleSignIn(
+          scopes: ['email'],
+          serverClientId:
+              '286690907547-rd8o8f90jdht68vhba4sif3l7sr3pits.apps.googleusercontent.com');
+      await g.signOut();
+      final account = await g.signIn();
+      if (account != null) {
+        final auth = await account.authentication;
+        final r = await http.post(Uri.parse('${NumbiPayApi.baseUrl}/api/account/google'),
+            body: jsonEncode({'idToken': auth.idToken, 'ref': ref.text}));
+        final d = jsonDecode(r.body);
+        if (r.statusCode == 200) {
+          await widget.prefs.setString('code', '${d['code']}');
+          await widget.prefs.setString('name', '${d['name']}');
+          await widget.prefs.setString('token', '${d['token']}');
+          widget.done();
+          return;
+        }
+        say('${d['error']}');
+      }
+    } catch (e) {
+      say('Connexion Google impossible : $e');
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
   Widget field(TextEditingController c, String label, {bool hide = false}) =>
       TextField(controller: c, obscureText: hide, decoration: InputDecoration(labelText: label));
 
@@ -123,6 +167,10 @@ class _LoginState extends State<Login> {
           ],
           const SizedBox(height: 16),
           FilledButton(onPressed: busy ? null : send, child: Text(register ? 'Créer mon compte' : 'Se connecter')),
+          OutlinedButton.icon(
+              onPressed: busy ? null : google,
+              icon: const Icon(Icons.login),
+              label: const Text('Continuer avec Google')),
           TextButton(
               onPressed: () => setState(() => register = !register),
               child: Text(register ? 'J’ai déjà un compte' : 'Créer un compte')),
@@ -174,8 +222,29 @@ class _AccountState extends State<Account> {
         TextField(
           controller: name,
           decoration: const InputDecoration(labelText: 'Mon nom'),
-          onChanged: (v) => widget.prefs.setString('name', v),
         ),
+        FilledButton.icon(
+          icon: const Icon(Icons.save),
+          label: const Text('Enregistrer'),
+          onPressed: () async {
+            await widget.prefs.setString('name', name.text.trim());
+            if (context.mounted) {
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(const SnackBar(content: Text('Profil enregistré')));
+            }
+          },
+        ),
+        for (final item in <(IconData, String, Widget)>[
+          (Icons.security, 'Sécurité', Security(widget.prefs)),
+          (Icons.verified_user, 'KYC (option)', const Kyc()),
+          (Icons.description, 'Livre blanc', const WhitePaper()),
+        ])
+          ListTile(
+            leading: Icon(item.$1),
+            title: Text(item.$2),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => item.$3)),
+          ),
         const SizedBox(height: 20),
         SelectableText('Mon code : $code', style: const TextStyle(fontSize: 26)),
         FutureBuilder(
@@ -201,6 +270,7 @@ class _AccountState extends State<Account> {
         TextButton(
           onPressed: () async {
             await widget.prefs.remove('token');
+            await widget.prefs.remove('pin');
             if (context.mounted) Navigator.pop(context);
             widget.done();
           },
