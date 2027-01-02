@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'hub_wallet_screen.dart';
 
@@ -103,20 +104,70 @@ class Kyc extends StatelessWidget {
       ]);
 }
 
-class WhitePaper extends StatelessWidget {
+class WhitePaper extends StatefulWidget {
   const WhitePaper({super.key});
-  static const parts = [
-    ['Vision', 'NumbiPay Hub veut offrir aux Africains, d’abord en RD Congo et au Bénin, un portefeuille simple sur téléphone.'],
-    ['Aujourd’hui (phase de test)', 'Compte, minage de points NUMBI et tCDF activé par publicité, parrainage, actualités et convertisseur de démonstration.'],
-    ['Minage', 'Chaque session dure 24 heures. Des publicités permettent jusqu’à 10 boosts par session. Un filleul actif rapporte 5 NUMBI et 10 % de ses minages.'],
-    ['Important', 'NUMBI et tCDF sont des points de test sans valeur monétaire. Aucun gain, prix ou retrait n’est garanti.'],
-    ['Étapes suivantes', 'Renforcer la sécurité, ajouter la vérification KYC, puis étudier l’envoi, la réception, l’échange et le retrait, selon les lois applicables.'],
+  @override
+  State<WhitePaper> createState() => _WhitePaperState();
+}
+
+class _WhitePaperState extends State<WhitePaper> {
+  static const original = [
+    'Vision',
+    'NumbiPay Hub est ouvert au monde entier. Nous travaillons pour faire progresser en Afrique la technologie des cryptomonnaies et du minage, avec un portefeuille simple sur téléphone.',
+    'Aujourd’hui (phase de test)',
+    'Compte, minage de points NUMBI et tCDF activé par publicité, parrainage, actualités et convertisseur de démonstration.',
+    'Minage',
+    'Chaque session dure 24 heures. Des publicités permettent jusqu’à 10 boosts par session. Un filleul actif rapporte 5 NUMBI et 10 % de ses minages.',
+    'Important',
+    'Aujourd’hui, NUMBI et tCDF sont des points de test sans valeur monétaire.',
+    'Conversion prévue',
+    'NumbiPay prévoit de convertir les soldes de test en vrais tokens NUMBI et tCDF, selon le solde de chaque compte vérifié (KYC). Cette conversion n’est pas encore disponible. Son taux, sa date et une cotation sur Binance ou ailleurs ne sont pas garantis : ils dépendent du lancement des tokens, des lois et des plateformes. La valeur d’un token peut être nulle.',
+    'Étapes suivantes',
+    'Renforcer la sécurité, ajouter la vérification KYC, puis étudier l’envoi, la réception, l’échange et le retrait, selon les lois applicables.',
   ];
+  List<String> shown = original;
+  bool busy = false;
+
+  Future<String> one(String text, String lang) async {
+    final r = await http.get(Uri.https('translate.googleapis.com', '/translate_a/single',
+        {'client': 'gtx', 'sl': 'fr', 'tl': lang, 'dt': 't', 'q': text}));
+    return (jsonDecode(r.body)[0] as List).map((s) => s[0]).join();
+  }
+
+  Future<void> translate(String lang) async {
+    if (lang == 'fr') {
+      setState(() => shown = original);
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      final result = await Future.wait([for (final text in original) one(text, lang)]);
+      if (mounted) setState(() => shown = result);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Traduction indisponible')));
+      }
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
   @override
   Widget build(BuildContext context) => page('Livre blanc', [
-        for (final p in parts) ...[
-          Text(p[0], style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          Padding(padding: const EdgeInsets.only(top: 6, bottom: 18), child: Text(p[1])),
+        PopupMenuButton<String>(
+          enabled: !busy,
+          onSelected: translate,
+          itemBuilder: (_) =>
+              [for (final e in langs.entries) PopupMenuItem(value: e.key, child: Text(e.value))],
+          child: const ListTile(
+              leading: Icon(Icons.translate),
+              title: Text('Traduire / Translate'),
+              trailing: Icon(Icons.arrow_drop_down)),
+        ),
+        if (busy) const LinearProgressIndicator(),
+        for (var i = 0; i < shown.length; i += 2) ...[
+          Text(shown[i], style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          Padding(padding: const EdgeInsets.only(top: 6, bottom: 18), child: Text(shown[i + 1])),
         ],
       ]);
 }
